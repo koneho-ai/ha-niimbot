@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE
+from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -59,7 +59,7 @@ class LabelsRemainingSensor(NiimbotEntity, SensorEntity):
 class LabelsUsedSensor(NiimbotEntity, SensorEntity):
     _attr_translation_key = "labels_used"
     _attr_icon = "mdi:label"
-    _attr_entity_category = "diagnostic"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, printer: NiimbotPrinter) -> None:
         super().__init__(printer, "labels_used")
@@ -73,7 +73,7 @@ class LabelsUsedSensor(NiimbotEntity, SensorEntity):
 class RollBarcodeSensor(NiimbotEntity, SensorEntity):
     _attr_translation_key = "roll_barcode"
     _attr_icon = "mdi:barcode"
-    _attr_entity_category = "diagnostic"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, printer: NiimbotPrinter) -> None:
         super().__init__(printer, "roll_barcode")
@@ -87,7 +87,6 @@ class RollBarcodeSensor(NiimbotEntity, SensorEntity):
 class LabelSizeSensor(NiimbotEntity, SensorEntity):
     _attr_translation_key = "label_size"
     _attr_icon = "mdi:ruler"
-    _attr_entity_category = "diagnostic"
 
     def __init__(self, printer: NiimbotPrinter) -> None:
         super().__init__(printer, "label_size")

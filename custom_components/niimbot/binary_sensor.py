@@ -7,6 +7,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -29,7 +30,7 @@ async def async_setup_entry(
 class ConnectedSensor(NiimbotEntity, BinarySensorEntity):
     _attr_translation_key = "connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _attr_entity_category = "diagnostic"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, printer: NiimbotPrinter) -> None:
         super().__init__(printer, "connected")
@@ -48,7 +49,9 @@ class LidSensor(NiimbotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        return self._printer.state.lid_closed
+        # Door device class: on means open.
+        closed = self._printer.state.lid_closed
+        return None if closed is None else not closed
 
 
 class PaperSensor(NiimbotEntity, BinarySensorEntity):

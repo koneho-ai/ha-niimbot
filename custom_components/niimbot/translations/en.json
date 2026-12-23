@@ -33,7 +33,7 @@
         "name": "Connected"
       },
       "lid_closed": {
-        "name": "Lid closed"
+        "name": "Lid"
       },
       "paper_inserted": {
         "name": "Paper inserted"
