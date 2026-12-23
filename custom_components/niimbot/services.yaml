@@ -8,6 +8,12 @@ print_image:
       required: true
       selector:
         text:
+    device_id:
+      name: Printer
+      description: Target printer (optional when only one is configured).
+      selector:
+        device:
+          integration: niimbot
     copies:
       name: Copies
       default: 1

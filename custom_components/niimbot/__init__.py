@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
@@ -110,6 +111,29 @@ async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+def _resolve_printer(
+    hass: HomeAssistant,
+    printers: dict[str, NiimbotPrinter],
+    device_id: str | None,
+) -> NiimbotPrinter:
+    """Pick the target printer; device_id optional with a single printer."""
+    if device_id is None:
+        if len(printers) == 1:
+            return next(iter(printers.values()))
+        raise HomeAssistantError(
+            "Multiple NIIMBOT printers configured; specify device_id"
+        )
+    device = dr.async_get(hass).async_get(device_id)
+    if device is not None:
+        addresses = {
+            ident[1] for ident in device.identifiers if ident[0] == DOMAIN
+        }
+        for printer in printers.values():
+            if printer.address in addresses:
+                return printer
+    raise HomeAssistantError(f"No NIIMBOT printer for device_id {device_id}")
+
+
 def _register_service(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, "print_image"):
         return
@@ -118,7 +142,7 @@ def _register_service(hass: HomeAssistant) -> None:
         printers: dict[str, NiimbotPrinter] = hass.data.get(DOMAIN, {})
         if not printers:
             raise HomeAssistantError("No NIIMBOT printer configured")
-        printer = next(iter(printers.values()))
+        printer = _resolve_printer(hass, printers, call.data.get("device_id"))
         image_bytes = await _async_load_image(hass, call.data["image"])
         await printer.async_print_image(
             image_bytes,
