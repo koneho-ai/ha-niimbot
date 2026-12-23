@@ -1,1 +1,78 @@
-{"config":{"abort":{"already_configured":"This printer is already configured."},"error":{"invalid_address":"That is not a valid MAC address."},"step":{"bluetooth_confirm":{"description":"Set up {name} ({address})?","title":"NIIMBOT Printer"},"user":{"data":{"address":"Printer"},"description":"Pick a discovered printer, or enter its Bluetooth MAC address. The printer must be on and in range of a Bluetooth adapter or proxy.","title":"NIIMBOT Printer"}}},"entity":{"binary_sensor":{"connected":{"name":"Connected"},"lid_closed":{"name":"Lid closed"},"paper_inserted":{"name":"Paper inserted"}},"image":{"last_label":{"name":"Last label"}},"sensor":{"battery":{"name":"Battery"},"label_size":{"name":"Label size"},"labels_remaining":{"name":"Labels remaining"},"labels_used":{"name":"Labels used"},"roll_barcode":{"name":"Roll barcode"}}},"options":{"step":{"init":{"data":{"cloud_lookup":"Look up roll size online by barcode (only the roll barcode is sent, nothing identifying)","density":"Default density (1-5)","label_height_mm":"Default label height (mm)","label_width_mm":"Default label width (mm)"},"title":"NIIMBOT options"}}}}
+{
+  "config": {
+    "abort": {
+      "already_configured": "This printer is already configured."
+    },
+    "error": {
+      "invalid_address": "That is not a valid MAC address."
+    },
+    "step": {
+      "bluetooth_confirm": {
+        "description": "Set up {name} ({address})?",
+        "title": "NIIMBOT Printer"
+      },
+      "manual": {
+        "data": {
+          "address": "MAC address"
+        },
+        "description": "Enter the printer Bluetooth MAC address.",
+        "title": "NIIMBOT Printer"
+      },
+      "user": {
+        "data": {
+          "address": "Printer"
+        },
+        "description": "Pick a discovered printer. If none is listed, turn the printer on, wake it, and disconnect the NIIMBOT phone app, then reopen this dialog \u2014 or choose manual entry.",
+        "title": "NIIMBOT Printer"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      },
+      "lid_closed": {
+        "name": "Lid closed"
+      },
+      "paper_inserted": {
+        "name": "Paper inserted"
+      }
+    },
+    "image": {
+      "last_label": {
+        "name": "Last label"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "label_size": {
+        "name": "Label size"
+      },
+      "labels_remaining": {
+        "name": "Labels remaining"
+      },
+      "labels_used": {
+        "name": "Labels used"
+      },
+      "roll_barcode": {
+        "name": "Roll barcode"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "cloud_lookup": "Look up roll size online by barcode (only the roll barcode is sent, nothing identifying)",
+          "density": "Default density (1-5)",
+          "label_height_mm": "Default label height (mm)",
+          "label_width_mm": "Default label width (mm)"
+        },
+        "title": "NIIMBOT options"
+      }
+    }
+  }
+}

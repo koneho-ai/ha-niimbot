@@ -32,9 +32,16 @@ from .protocol import SERVICE_UUID
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 
 
+NAME_PREFIXES = ("B1", "B2", "D1", "NIIMBOT")
+
+
 def _is_printer(info: BluetoothServiceInfoBleak) -> bool:
     uuids = {str(u).lower() for u in info.service_uuids}
-    return SERVICE_UUID in uuids
+    if SERVICE_UUID in uuids:
+        return True
+    # Many models do not advertise the service UUID; match the name.
+    name = (info.name or "").upper()
+    return name.startswith(NAME_PREFIXES)
 
 
 class NiimbotConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -88,6 +95,8 @@ class NiimbotConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if user_input is not None:
             address = (user_input.get(CONF_ADDRESS) or "").strip().upper()
+            if address == "MANUAL":
+                return await self.async_step_manual()
             if not MAC_RE.match(address):
                 errors[CONF_ADDRESS] = "invalid_address"
             else:
@@ -95,22 +104,42 @@ class NiimbotConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 name = discovered.get(address, "NIIMBOT").rsplit(" (", 1)[0]
                 return self._create_entry(address, name)
-        if discovered:
-            schema = vol.Schema(
-                {
-                    vol.Required(CONF_ADDRESS): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                selector.SelectOptionDict(value=addr, label=label)
-                                for addr, label in discovered.items()
-                            ]
-                        )
-                    )
-                }
+        options = [
+            selector.SelectOptionDict(value=addr, label=label)
+            for addr, label in discovered.items()
+        ]
+        options.append(
+            selector.SelectOptionDict(
+                value="manual", label="Enter MAC address manually…"
             )
-        else:
-            schema = vol.Schema({vol.Required(CONF_ADDRESS): str})
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ADDRESS): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=options, mode=selector.SelectSelectorMode.DROPDOWN
+                    )
+                )
+            }
+        )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            address = (user_input.get(CONF_ADDRESS) or "").strip().upper()
+            if not MAC_RE.match(address):
+                errors[CONF_ADDRESS] = "invalid_address"
+            else:
+                await self.async_set_unique_id(address)
+                self._abort_if_unique_id_configured()
+                return self._create_entry(address, "NIIMBOT")
+        schema = vol.Schema({vol.Required(CONF_ADDRESS): str})
+        return self.async_show_form(
+            step_id="manual", data_schema=schema, errors=errors
+        )
 
     def _create_entry(self, address: str, name: str) -> ConfigFlowResult:
         return self.async_create_entry(
