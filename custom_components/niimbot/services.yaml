@@ -83,3 +83,54 @@ print_image:
       default: false
       selector:
         boolean:
+    bundle_bytes:
+      name: Bundle bytes (debug)
+      description: Row frames bundled per BLE write; 0 = one frame per write.
+      default: 240
+      selector:
+        number:
+          min: 0
+          max: 512
+    pacing_ms:
+      name: Pacing ms (debug)
+      description: Delay between row writes.
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 1000
+    counts_mode:
+      name: Counts mode (debug)
+      default: auto
+      selector:
+        select:
+          options: [auto, split, total]
+    speed:
+      name: Speed (debug)
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 1
+send_packet:
+  name: Send raw packet (debug)
+  description: Connect, send one raw protocol frame as hex, optionally await a response command byte. Returns the response.
+  fields:
+    device_id:
+      name: Printer
+      selector:
+        device:
+          integration: niimbot
+    hex:
+      name: Frame hex
+      description: Full frame, e.g. 5555dc0404d9aaaa for heartbeat.
+      required: true
+      selector:
+        text:
+    response_cmd:
+      name: Response command byte
+      description: Decimal command byte to await, e.g. 217 for 0xD9.
+      selector:
+        number:
+          min: 0
+          max: 255

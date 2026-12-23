@@ -138,7 +138,7 @@ def printer_status_data() -> bytes:
     return packet(0xA5, b"\x01")
 
 
-def _pixel_counts(row: bytes, printhead_px: int) -> tuple[int, list[int]]:
+def _pixel_counts(row: bytes, printhead_px: int, mode: str = "auto") -> tuple[int, list[int]]:
     """niimbluelib countPixelsForBitmapPacket, mode "auto".
 
     Split mode (row fits in three printhead chunks): three bytes with
@@ -147,6 +147,10 @@ def _pixel_counts(row: bytes, printhead_px: int) -> tuple[int, list[int]]:
     """
     chunk = printhead_px // 8 // 3
     split = len(row) <= chunk * 3
+    if mode == "total":
+        split = False
+    elif mode == "split":
+        split = True
     total = 0
     parts = [0, 0, 0]
     for byte_n, value in enumerate(row):
@@ -162,7 +166,8 @@ def _pixel_counts(row: bytes, printhead_px: int) -> tuple[int, list[int]]:
 
 
 def row_packets(
-    rows: list[bytes], width_px: int, printhead_px: int = 567
+    rows: list[bytes], width_px: int, printhead_px: int = 567,
+    counts_mode: str = "auto",
 ) -> list[bytes]:
     """Encode rows exactly as niimbluelib writeImageDataSingleColor.
 
@@ -184,7 +189,7 @@ def row_packets(
         if not any(row):
             packets.append(packet(0x84, u16(index) + bytes([run])))
         else:
-            total, parts = _pixel_counts(row, printhead_px)
+            total, parts = _pixel_counts(row, printhead_px, counts_mode)
             header = u16(index) + bytes(parts) + bytes([run])
             if total <= 6:
                 indexes = b"".join(

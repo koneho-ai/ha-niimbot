@@ -10,7 +10,13 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback, ServiceCall
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -52,6 +58,28 @@ PRINT_SCHEMA = vol.Schema(
         vol.Optional("dither", default=False): cv.boolean,
         vol.Optional("label_type", default=1): vol.Coerce(int),
         vol.Optional("preview", default=False): cv.boolean,
+        # Debug/tuning knobs so delivery can be adjusted per call
+        # without reinstalling the integration.
+        vol.Optional("bundle_bytes", default=240): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=512)
+        ),
+        vol.Optional("pacing_ms", default=30): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=1000)
+        ),
+        vol.Optional("counts_mode", default="auto"): vol.In(
+            ["auto", "split", "total"]
+        ),
+        vol.Optional("speed", default=1): vol.In([0, 1]),
+    }
+)
+
+DEBUG_SCHEMA = vol.Schema(
+    {
+        vol.Optional("device_id"): cv.string,
+        vol.Required("hex"): cv.string,
+        vol.Optional("response_cmd"): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=255)
+        ),
     }
 )
 
@@ -157,10 +185,35 @@ def _register_service(hass: HomeAssistant) -> None:
             dither=call.data["dither"],
             label_type=call.data["label_type"],
             preview=call.data["preview"],
+            bundle_bytes=call.data["bundle_bytes"],
+            pacing_ms=call.data["pacing_ms"],
+            counts_mode=call.data["counts_mode"],
+            speed=call.data["speed"],
         )
 
     hass.services.async_register(
         DOMAIN, "print_image", _print_image, schema=PRINT_SCHEMA
+    )
+
+    async def _send_packet(call: ServiceCall) -> ServiceResponse:
+        printers: dict[str, NiimbotPrinter] = hass.data.get(DOMAIN, {})
+        if not printers:
+            raise HomeAssistantError("No NIIMBOT printer configured")
+        printer = _resolve_printer(hass, printers, call.data.get("device_id"))
+        try:
+            payload = bytes.fromhex(call.data["hex"].replace(" ", ""))
+        except ValueError as err:
+            raise HomeAssistantError(f"Invalid hex: {err}") from err
+        return await printer.async_send_debug(
+            payload, call.data.get("response_cmd")
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        "send_packet",
+        _send_packet,
+        schema=DEBUG_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
 
@@ -170,4 +223,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id)
         if not hass.data[DOMAIN]:
             hass.services.async_remove(DOMAIN, "print_image")
+            hass.services.async_remove(DOMAIN, "send_packet")
     return unload_ok

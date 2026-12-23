@@ -31,6 +31,8 @@ from .render import render_rows
 _LOGGER = logging.getLogger(__name__)
 RESPONSE_TIMEOUT = 5.0
 ROW_GAP = 0.01  # niimbluelib packet interval; prevents dropped rows
+BUNDLE_BYTES = 240  # row frames bundled per BLE write (stream protocol)
+BUNDLE_GAP = 0.03  # pacing between bundled writes through a proxy
 
 
 @dataclass
@@ -325,6 +327,10 @@ class NiimbotPrinter:
         dither: bool = False,
         label_type: int = 1,
         preview: bool = False,
+        bundle_bytes: int = BUNDLE_BYTES,
+        pacing_ms: int = 30,
+        counts_mode: str = "auto",
+        speed: int = 1,
     ) -> None:
         async with self._lock:
             width_mm = width_mm or self.state.label_width_mm or self.default_width_mm
@@ -361,7 +367,7 @@ class NiimbotPrinter:
                     0x31,
                 )
                 await self._command(
-                    client, protocol.print_start(self._task, copies), 0x02
+                    client, protocol.print_start(self._task, copies, speed), 0x02
                 )
                 if self._task == "b1":
                     await self._command(client, protocol.page_start(), 0x04)
@@ -376,14 +382,59 @@ class NiimbotPrinter:
                     ),
                     0x14,
                 )
-                for payload in protocol.row_packets(rows, width_px, self.state.printhead_px):
-                    await self._write(client, payload)
+                packets = protocol.row_packets(
+                    rows, width_px, self.state.printhead_px, counts_mode
+                )
+                _LOGGER.info(
+                    "Sending %d row packets (%d rows, %dx%d)",
+                    len(packets), len(rows), width_px, height_px,
+                )
+                gap = pacing_ms / 1000
+                if bundle_bytes <= 0:
+                    for payload in packets:
+                        await self._write(client, payload)
+                        await asyncio.sleep(gap)
+                else:
+                    bundle = bytearray()
+                    for payload in packets:
+                        if bundle and len(bundle) + len(payload) > bundle_bytes:
+                            await self._write(client, bytes(bundle))
+                            await asyncio.sleep(gap)
+                            bundle = bytearray()
+                        bundle += payload
+                    if bundle:
+                        await self._write(client, bytes(bundle))
+                        await asyncio.sleep(gap)
                 await self._command(client, protocol.page_end(), 0xE4)
                 await self._wait_printed(client, copies)
                 await self._command(client, protocol.print_end(), 0xF4)
                 await self._write(client, protocol.heartbeat())
                 self.state.last_job = f"printed {copies} label(s)"
                 await self._refresh_status(client)
+            finally:
+                await self._disconnect(client)
+                self._notify()
+
+    async def async_send_debug(
+        self, payload: bytes, response_cmd: int | None = None,
+        timeout: float = 5.0,
+    ) -> dict:
+        """Connect, send one raw frame, optionally await a response cmd."""
+        async with self._lock:
+            client = None
+            try:
+                client = await self._connect()
+                if response_cmd is None:
+                    await self._write(client, payload)
+                    return {"sent": payload.hex()}
+                pkt = await self._command(
+                    client, payload, response_cmd, required=False
+                )
+                return {
+                    "sent": payload.hex(),
+                    "response_cmd": pkt.cmd if pkt else None,
+                    "response_data": pkt.data.hex() if pkt else None,
+                }
             finally:
                 await self._disconnect(client)
                 self._notify()
