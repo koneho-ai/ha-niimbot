@@ -10,7 +10,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, callback, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -95,11 +95,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = printer
     await printer.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    @callback
+    def _schedule_poll(_now) -> None:
+        hass.async_create_task(printer.async_poll())
+
     entry.async_on_unload(
-        async_track_time_interval(
-            hass, lambda _now: hass.async_create_task(printer.async_poll()),
-            POLL_INTERVAL,
-        )
+        async_track_time_interval(hass, _schedule_poll, POLL_INTERVAL)
     )
     hass.async_create_task(printer.async_poll())
     entry.async_on_unload(entry.add_update_listener(_async_reload))

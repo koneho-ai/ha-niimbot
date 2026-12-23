@@ -133,8 +133,19 @@ class NiimbotPrinter:
         return client
 
     async def _write(self, client, payload: bytes) -> None:
-        await client.write_gatt_char(protocol.CHAR_UUID, payload, response=False)
-        await asyncio.sleep(ROW_GAP)
+        # Chunk to the negotiated ATT MTU: through a Bluetooth proxy the
+        # MTU can be far smaller than a bitmap row packet, and an
+        # unchunked write-without-response is silently truncated, which
+        # printed only a tiny strip of the label.
+        mtu = getattr(client, "mtu_size", 0) or 23
+        chunk = max(20, mtu - 3)
+        for offset in range(0, len(payload), chunk):
+            await client.write_gatt_char(
+                protocol.CHAR_UUID,
+                payload[offset : offset + chunk],
+                response=False,
+            )
+            await asyncio.sleep(ROW_GAP)
 
     async def _await_response(
         self, cmd: int, timeout: float = RESPONSE_TIMEOUT, required: bool = True
