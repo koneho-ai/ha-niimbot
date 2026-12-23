@@ -138,11 +138,37 @@ def printer_status_data() -> bytes:
     return packet(0xA5, b"\x01")
 
 
-def row_packets(rows: list[bytes], width_px: int) -> list[bytes]:
-    """Encode 1-bit rows (MSB-first) with run-length grouping.
+def _pixel_counts(row: bytes, printhead_px: int) -> tuple[int, list[int]]:
+    """niimbluelib countPixelsForBitmapPacket, mode "auto".
 
-    Blank runs use PrintEmptyRow (0x84); identical non-blank rows repeat
-    via the run count on PrintBitmapRow (0x85, total black-pixel count).
+    Split mode (row fits in three printhead chunks): three bytes with
+    the black-pixel count of each third of the printhead. Otherwise
+    total mode: [0, total_lo, total_hi].
+    """
+    chunk = printhead_px // 8 // 3
+    split = len(row) <= chunk * 3
+    total = 0
+    parts = [0, 0, 0]
+    for byte_n, value in enumerate(row):
+        count = bin(value).count("1")
+        total += count
+        if split:
+            idx = byte_n // chunk if chunk else 3
+            if idx <= 2:
+                parts[idx] = (parts[idx] + count) & 0xFF
+    if split:
+        return total, parts
+    return total, [0, total & 0xFF, (total >> 8) & 0xFF]
+
+
+def row_packets(
+    rows: list[bytes], width_px: int, printhead_px: int = 567
+) -> list[bytes]:
+    """Encode rows exactly as niimbluelib writeImageDataSingleColor.
+
+    Blank runs: PrintEmptyRow (0x84). Rows with <=6 black pixels:
+    PrintBitmapRowIndexed (0x83) with u16 pixel indexes. Other rows:
+    PrintBitmapRow (0x85). Header: pos u16, three count bytes, repeat.
     """
     packets: list[bytes] = []
     index = 0
@@ -158,13 +184,18 @@ def row_packets(rows: list[bytes], width_px: int) -> list[bytes]:
         if not any(row):
             packets.append(packet(0x84, u16(index) + bytes([run])))
         else:
-            total = sum(bin(byte).count("1") for byte in row)
-            data = (
-                u16(index)
-                + bytes([0, total & 0xFF, (total >> 8) & 0xFF, run])
-                + row
-            )
-            packets.append(packet(0x85, data))
+            total, parts = _pixel_counts(row, printhead_px)
+            header = u16(index) + bytes(parts) + bytes([run])
+            if total <= 6:
+                indexes = b"".join(
+                    u16(byte_pos * 8 + bit_pos)
+                    for byte_pos, value in enumerate(row)
+                    for bit_pos in range(8)
+                    if value & (1 << (7 - bit_pos))
+                )
+                packets.append(packet(0x83, header + indexes))
+            else:
+                packets.append(packet(0x85, header + row))
         index += run
     return packets
 

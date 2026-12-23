@@ -102,6 +102,8 @@ class NiimbotPrinter:
     @callback
     def _on_notify(self, _sender, data: bytearray) -> None:
         for pkt in self._parser.feed(bytes(data)):
+            # 0xDB = printer error, 0xD3 = rows-received counter.
+            _LOGGER.debug("Printer packet 0x%02X: %s", pkt.cmd, pkt.data.hex())
             waiter = self._waiters.pop(pkt.cmd, None)
             if waiter and not waiter.done():
                 waiter.set_result(pkt)
@@ -125,6 +127,10 @@ class NiimbotPrinter:
             timeout=20.0,
         )
         self._parser = protocol.PacketParser()
+        _LOGGER.info(
+            "Connected to %s, MTU %s", self.address,
+            getattr(client, "mtu_size", None),
+        )
         await client.start_notify(protocol.CHAR_UUID, self._on_notify)
         await self._write(client, protocol.connect_packet())
         await self._await_response(0xC2, timeout=2.0, required=False)
@@ -347,12 +353,12 @@ class NiimbotPrinter:
                 client = await self._connect()
                 await self._identify(client)
                 await self._command(
+                    client, protocol.set_label_type(label_type), 0x33
+                )
+                await self._command(
                     client,
                     protocol.set_density(density or self.default_density),
                     0x31,
-                )
-                await self._command(
-                    client, protocol.set_label_type(label_type), 0x33
                 )
                 await self._command(
                     client, protocol.print_start(self._task, copies), 0x02
@@ -370,11 +376,12 @@ class NiimbotPrinter:
                     ),
                     0x14,
                 )
-                for payload in protocol.row_packets(rows, width_px):
+                for payload in protocol.row_packets(rows, width_px, self.state.printhead_px):
                     await self._write(client, payload)
                 await self._command(client, protocol.page_end(), 0xE4)
                 await self._wait_printed(client, copies)
                 await self._command(client, protocol.print_end(), 0xF4)
+                await self._write(client, protocol.heartbeat())
                 self.state.last_job = f"printed {copies} label(s)"
                 await self._refresh_status(client)
             finally:
